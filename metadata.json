@@ -1,0 +1,6 @@
+{
+  "name": "MandiPulse",
+  "description": "Every Harvest Deserves Maximum Value — Smart Agriculture, Cold-Chain Monitoring, and Market Optimization for Telangana farmers and supply chains.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,419 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Reusable Hardened Helpers ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isEmailVerified() && request.auth.token.email == 'patlorivasavi6@gmail.com';
+    }
+
+    function userRole() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+        : 'none';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isEmailVerified() && (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+          userRole() == 'admin'
+        )
+      );
+    }
+
+    function isTransporter() {
+      return isSignedIn() && userRole() == 'transporter';
+    }
+
+    function isColdStorage() {
+      return isSignedIn() && userRole() == 'cold_storage';
+    }
+
+    function isFarmer() {
+      return isSignedIn() && userRole() == 'farmer';
+    }
+
+    function isValidRole(r) {
+      return r in ['farmer', 'transporter', 'cold_storage', 'admin'];
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'location', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'requestedRole', 'location', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && isValidRole(data.role)
+        && (!('requestedRole' in data) || isValidRole(data.requestedRole))
+        && data.location is string && data.location.size() >= 1 && data.location.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCropLot(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'cropName', 'quantityKg', 'qualityPct', 'optimalMandi', 'expectedNetProfit', 'spoilageRiskPct', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'cropName', 'quantityKg', 'qualityPct', 'optimalMandi', 'expectedNetProfit', 'spoilageRiskPct', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.cropName is string && data.cropName.size() >= 1 && data.cropName.size() <= 60
+        && data.quantityKg is number && data.quantityKg >= 0 && data.quantityKg <= 1000000
+        && data.qualityPct is number && data.qualityPct >= 0 && data.qualityPct <= 100
+        && data.optimalMandi is string && data.optimalMandi.size() >= 1 && data.optimalMandi.size() <= 80
+        && data.expectedNetProfit is number && data.expectedNetProfit >= -1000000 && data.expectedNetProfit <= 100000000
+        && data.spoilageRiskPct is number && data.spoilageRiskPct >= 0 && data.spoilageRiskPct <= 100
+        && data.status in ['harvested', 'stored', 'in_transit', 'sold']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShipment(data) {
+      return data.keys().hasAll(['id', 'trackingId', 'ownerId', 'cropName', 'quantityKg', 'fromLocation', 'toLocation', 'status', 'temperatureC', 'humidityPct', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'trackingId', 'ownerId', 'cropName', 'quantityKg', 'fromLocation', 'toLocation', 'status', 'temperatureC', 'humidityPct', 'reroutedTo', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.trackingId is string && data.trackingId.size() >= 4 && data.trackingId.size() <= 40 && data.trackingId.matches('^[A-Z0-9\\-]+$')
+        && isValidId(data.ownerId)
+        && data.cropName is string && data.cropName.size() >= 1 && data.cropName.size() <= 60
+        && data.quantityKg is number && data.quantityKg > 0 && data.quantityKg <= 1000000
+        && data.fromLocation is string && data.fromLocation.size() >= 1 && data.fromLocation.size() <= 100
+        && data.toLocation is string && data.toLocation.size() >= 1 && data.toLocation.size() <= 100
+        && data.status in ['Harvest', 'Dispatch', 'In Transit', 'Delivered']
+        && data.temperatureC is number && data.temperatureC >= -30 && data.temperatureC <= 60
+        && data.humidityPct is number && data.humidityPct >= 0 && data.humidityPct <= 100
+        && (!('reroutedTo' in data) || (data.reroutedTo is string && data.reroutedTo.size() <= 100))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAlert(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'truckId', 'alertType', 'temperatureC', 'recommendedAction', 'resolved', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'truckId', 'alertType', 'temperatureC', 'recommendedAction', 'resolved', 'resolvedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.truckId is string && data.truckId.size() >= 1 && data.truckId.size() <= 40
+        && data.alertType is string && data.alertType.size() >= 1 && data.alertType.size() <= 60
+        && data.temperatureC is number && data.temperatureC >= -30 && data.temperatureC <= 80
+        && data.recommendedAction is string && data.recommendedAction.size() >= 1 && data.recommendedAction.size() <= 160
+        && data.resolved is bool
+        && (!('resolvedBy' in data) || (data.resolvedBy is string && data.resolvedBy.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdvisorLog(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'language', 'role', 'question', 'answer', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'language', 'role', 'question', 'answer', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.language in ['English', 'Telugu', 'Hindi']
+        && isValidRole(data.role)
+        && data.question is string && data.question.size() >= 1 && data.question.size() <= 600
+        && data.answer is string && data.answer.size() >= 1 && data.answer.size() <= 4000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidExchangeListing(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'ownerName', 'listingKind', 'dealType', 'category', 'title', 'description', 'priceAmount', 'priceUnit', 'village', 'visibility', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'ownerName', 'listingKind', 'dealType', 'category', 'title', 'description', 'priceAmount', 'priceUnit', 'village', 'visibility', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80
+        && data.listingKind in ['offer', 'need']
+        && data.dealType in ['rent', 'share', 'buy', 'sell']
+        && data.category in ['Tractor', 'Harvester', 'Sprayer & Drone', 'Implements', 'Irrigation', 'Crates & Storage']
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 100
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 500
+        && data.priceAmount is number && data.priceAmount >= 0 && data.priceAmount <= 10000000
+        && data.priceUnit is string && data.priceUnit.size() >= 1 && data.priceUnit.size() <= 24
+        && data.village is string && data.village.size() >= 1 && data.village.size() <= 100
+        && data.visibility == 'community'
+        && data.status in ['active', 'booked', 'closed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExchangeInquiry(data) {
+      return data.keys().hasAll(['id', 'listingId', 'senderId', 'listingOwnerId', 'senderName', 'message', 'createdAt'])
+        && data.keys().hasOnly(['id', 'listingId', 'senderId', 'listingOwnerId', 'senderName', 'message', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.listingId)
+        && isValidId(data.senderId)
+        && isValidId(data.listingOwnerId)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCropCarePlan(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'cropName', 'soilType', 'healthStatus', 'season', 'acreage', 'bestMandi', 'daysToHarvest', 'language', 'usedCropImage', 'usedSoilImage', 'planJson', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'cropName', 'soilType', 'healthStatus', 'season', 'acreage', 'bestMandi', 'daysToHarvest', 'language', 'usedCropImage', 'usedSoilImage', 'planJson', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.cropName is string && data.cropName.size() >= 1 && data.cropName.size() <= 80
+        && data.soilType is string && data.soilType.size() >= 1 && data.soilType.size() <= 80
+        && data.healthStatus is string && data.healthStatus.size() >= 1 && data.healthStatus.size() <= 60
+        && data.season is string && data.season.size() >= 1 && data.season.size() <= 50
+        && data.acreage is number && data.acreage > 0 && data.acreage <= 500
+        && data.bestMandi is string && data.bestMandi.size() >= 1 && data.bestMandi.size() <= 120
+        && data.daysToHarvest is string && data.daysToHarvest.size() >= 1 && data.daysToHarvest.size() <= 80
+        && data.language in ['English', 'Telugu', 'Hindi']
+        && data.usedCropImage is bool
+        && data.usedSoilImage is bool
+        && data.planJson is string && data.planJson.size() >= 2 && data.planJson.size() <= 24000
+        && data.createdAt is timestamp;
+    }
+
+    // ---- Admins registry ----
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
+    }
+
+    // ---- Users (PII isolated to owner or verified admin) ----
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrappedAdmin() && incoming().role == 'admin') ||
+          incoming().role == 'farmer'
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'location', 'displayName', 'updatedAt'])) ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'location', 'requestedRole', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // ---- Farmer Crop Lots ----
+    match /crops/{cropId} {
+      allow get: if isSignedIn() && isValidId(cropId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn()
+        && isValidId(cropId)
+        && isValidCropLot(incoming())
+        && incoming().id == cropId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(cropId)
+        && isValidCropLot(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['cropName', 'quantityKg', 'qualityPct', 'optimalMandi', 'expectedNetProfit', 'spoilageRiskPct', 'status', 'updatedAt']))
+        );
+
+      allow delete: if isSignedIn() && isValidId(cropId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // ---- Digital Shipment Passports ----
+    match /shipments/{shipmentId} {
+      allow get: if isSignedIn() && isValidId(shipmentId) && (
+        existing().ownerId == request.auth.uid || isTransporter() || isColdStorage() || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.ownerId == request.auth.uid || isTransporter() || isColdStorage() || isAdmin()
+      );
+
+      allow create: if isSignedIn()
+        && isValidId(shipmentId)
+        && isValidShipment(incoming())
+        && incoming().id == shipmentId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(shipmentId)
+        && isValidShipment(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().trackingId == existing().trackingId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().status != 'Delivered' && (
+              (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['toLocation', 'reroutedTo', 'updatedAt'])) ||
+              ((isTransporter() || isColdStorage()) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'temperatureC', 'humidityPct', 'reroutedTo', 'toLocation', 'updatedAt']))
+            )
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(shipmentId);
+    }
+
+    // ---- Harvest Rescue Alerts ----
+    match /alerts/{alertId} {
+      allow get: if isSignedIn() && isValidId(alertId) && (
+        existing().ownerId == request.auth.uid || isTransporter() || isColdStorage() || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.ownerId == request.auth.uid || isTransporter() || isColdStorage() || isAdmin()
+      );
+
+      allow create: if isSignedIn()
+        && isValidId(alertId)
+        && isValidAlert(incoming())
+        && incoming().id == alertId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(alertId)
+        && isValidAlert(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          ((existing().ownerId == request.auth.uid || isTransporter() || isColdStorage()) && incoming().diff(existing()).affectedKeys().hasOnly(['resolved', 'resolvedBy', 'temperatureC', 'recommendedAction', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(alertId);
+    }
+
+    // ---- Private Gemini AI Advisor History ----
+    match /advisorLogs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn()
+        && isValidId(logId)
+        && isValidAdvisorLog(incoming())
+        && incoming().id == logId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(logId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // ---- Farmer-to-Farmer Equipment Exchange (Strictly Farmer & Admin, No PII) ----
+    match /exchangeListings/{listingId} {
+      allow get: if isSignedIn() && isValidId(listingId) && (
+        existing().visibility == 'community' && (isFarmer() || isAdmin())
+      );
+      allow list: if isSignedIn() && (
+        resource.data.visibility == 'community' && (isFarmer() || isAdmin())
+      );
+
+      allow create: if isSignedIn()
+        && isValidId(listingId)
+        && isValidExchangeListing(incoming())
+        && incoming().id == listingId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isFarmer() || isAdmin());
+
+      allow update: if isSignedIn()
+        && isValidId(listingId)
+        && isValidExchangeListing(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'priceAmount', 'priceUnit', 'status', 'updatedAt']))
+        );
+
+      allow delete: if isSignedIn() && isValidId(listingId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // ---- Direct Farmer-to-Farmer Exchange Inquiries ----
+    match /exchangeInquiries/{inquiryId} {
+      allow get: if isSignedIn() && isValidId(inquiryId) && (
+        existing().senderId == request.auth.uid || existing().listingOwnerId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.senderId == request.auth.uid || resource.data.listingOwnerId == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isSignedIn()
+        && isValidId(inquiryId)
+        && isValidExchangeInquiry(incoming())
+        && incoming().id == inquiryId
+        && incoming().senderId == request.auth.uid
+        && incoming().createdAt == request.time
+        && (isFarmer() || isAdmin())
+        && exists(/databases/$(database)/documents/exchangeListings/$(incoming().listingId));
+
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(inquiryId) && (existing().senderId == request.auth.uid || isAdmin());
+    }
+
+    // ---- Private Crop Care & Soil Guide Plans (Farmer Owner & Admin Only) ----
+    match /cropCarePlans/{planId} {
+      allow get: if isSignedIn() && isValidId(planId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn()
+        && isValidId(planId)
+        && isValidCropCarePlan(incoming())
+        && incoming().id == planId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && (isFarmer() || isAdmin());
+
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(planId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+  }
+}

@@ -1,0 +1,343 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile storing role-based access assignment and contact info.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "User email address (PII restricted to owner or admin)."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Human-readable name."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["farmer", "transporter", "cold_storage", "admin"],
+          "description": "Authoritative RBAC role controlling data visibility."
+        },
+        "requestedRole": {
+          "type": "string",
+          "enum": ["farmer", "transporter", "cold_storage", "admin"],
+          "description": "Optional role requested at sign-up pending admin review."
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Primary operational hub or farm village."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "location", "createdAt", "updatedAt"]
+    },
+    "CropLot": {
+      "title": "CropLot",
+      "description": "Harvest lot owned by a farmer for market optimization and tracking.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cropName": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "quantityKg": {
+          "type": "number"
+        },
+        "qualityPct": {
+          "type": "number"
+        },
+        "optimalMandi": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "expectedNetProfit": {
+          "type": "number"
+        },
+        "spoilageRiskPct": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["harvested", "stored", "in_transit", "sold"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "cropName", "quantityKg", "qualityPct", "optimalMandi", "expectedNetProfit", "spoilageRiskPct", "status", "createdAt", "updatedAt"]
+    },
+    "ShipmentPassport": {
+      "title": "ShipmentPassport",
+      "description": "Digital shipment passport tracked across farmer, transporter, and cold storage checkpoints.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "trackingId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cropName": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "quantityKg": {
+          "type": "number"
+        },
+        "fromLocation": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "toLocation": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Harvest", "Dispatch", "In Transit", "Delivered"]
+        },
+        "temperatureC": {
+          "type": "number"
+        },
+        "humidityPct": {
+          "type": "number"
+        },
+        "reroutedTo": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "trackingId", "ownerId", "cropName", "quantityKg", "fromLocation", "toLocation", "status", "temperatureC", "humidityPct", "createdAt", "updatedAt"]
+    },
+    "RescueAlert": {
+      "title": "RescueAlert",
+      "description": "Cold-chain temperature spike or operational alert with resolution state.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "truckId": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "alertType": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "temperatureC": {
+          "type": "number"
+        },
+        "recommendedAction": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "resolved": {
+          "type": "boolean"
+        },
+        "resolvedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "truckId", "alertType", "temperatureC", "recommendedAction", "resolved", "createdAt", "updatedAt"]
+    },
+    "AdvisorLog": {
+      "title": "AdvisorLog",
+      "description": "Private Gemini AI advisor Q&A record scoped to the authenticated user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "language": {
+          "type": "string",
+          "enum": ["English", "Telugu", "Hindi"]
+        },
+        "role": {
+          "type": "string",
+          "enum": ["farmer", "transporter", "cold_storage", "admin"]
+        },
+        "question": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "answer": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "language", "role", "question", "answer", "createdAt"]
+    },
+    "ExchangeListing": {
+      "title": "ExchangeListing",
+      "description": "Farmer-to-farmer equipment offer or requirement listing (OLX-style rural exchange, no PII stored).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "maxLength": 80 },
+        "listingKind": { "type": "string", "enum": ["offer", "need"] },
+        "dealType": { "type": "string", "enum": ["rent", "share", "buy", "sell"] },
+        "category": { "type": "string", "enum": ["Tractor", "Harvester", "Sprayer & Drone", "Implements", "Irrigation", "Crates & Storage"] },
+        "title": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 500 },
+        "priceAmount": { "type": "number" },
+        "priceUnit": { "type": "string", "maxLength": 24 },
+        "village": { "type": "string", "maxLength": 100 },
+        "visibility": { "type": "string", "enum": ["community"] },
+        "status": { "type": "string", "enum": ["active", "booked", "closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "ownerName", "listingKind", "dealType", "category", "title", "description", "priceAmount", "priceUnit", "village", "visibility", "status", "createdAt", "updatedAt"]
+    },
+    "ExchangeInquiry": {
+      "title": "ExchangeInquiry",
+      "description": "Direct offer or negotiation message between two farmers on an exchange listing.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listingOwnerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "maxLength": 80 },
+        "message": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "listingId", "senderId", "listingOwnerId", "senderName", "message", "createdAt"]
+    },
+    "CropCarePlan": {
+      "title": "CropCarePlan",
+      "description": "Saved crop care, soil assessment, fertilizer, pest protection, irrigation, harvest, and mandi selling plan owned by a farmer.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cropName": { "type": "string", "maxLength": 80 },
+        "soilType": { "type": "string", "maxLength": 80 },
+        "healthStatus": { "type": "string", "maxLength": 60 },
+        "season": { "type": "string", "maxLength": 50 },
+        "acreage": { "type": "number" },
+        "bestMandi": { "type": "string", "maxLength": 120 },
+        "daysToHarvest": { "type": "string", "maxLength": 80 },
+        "language": { "type": "string", "enum": ["English", "Telugu", "Hindi"] },
+        "usedCropImage": { "type": "boolean" },
+        "usedSoilImage": { "type": "boolean" },
+        "planJson": { "type": "string", "maxLength": 24000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "cropName", "soilType", "healthStatus", "season", "acreage", "bestMandi", "daysToHarvest", "language", "usedCropImage", "usedSoilImage", "planJson", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile and RBAC role assignment (strictly owner or admin read; admin-only role changes)."
+    },
+    "/crops/{cropId}": {
+      "schema": { "$ref": "#/entities/CropLot" },
+      "description": "Farmer crop lots scoped by ownerId."
+    },
+    "/shipments/{shipmentId}": {
+      "schema": { "$ref": "#/entities/ShipmentPassport" },
+      "description": "Digital shipment passports with role-tiered checkpoint updates."
+    },
+    "/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/RescueAlert" },
+      "description": "Cold-chain Harvest Rescue alerts and resolution logs."
+    },
+    "/advisorLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AdvisorLog" },
+      "description": "Private AI Advisor conversation records scoped by ownerId."
+    },
+    "/exchangeListings/{listingId}": {
+      "schema": { "$ref": "#/entities/ExchangeListing" },
+      "description": "Farmer-only community equipment offers and requirements without PII."
+    },
+    "/exchangeInquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/ExchangeInquiry" },
+      "description": "Direct inquiries and offers restricted to sender, listing owner, or admin."
+    },
+    "/cropCarePlans/{planId}": {
+      "schema": { "$ref": "#/entities/CropCarePlan" },
+      "description": "Private saved crop care and soil plans scoped strictly to owner farmer or admin."
+    }
+  }
+}
